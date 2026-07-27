@@ -21,24 +21,22 @@ call :SET_COLORS
 call :NVIDIA_DRIVER_CHECK
 
 :: Check for Existing ComfyUI Folder ::
-if exist ComfyUI-Easy-Install if exist "ComfyUI-Easy-Install" (
-	echo %warning%WARNING:%reset% '%bold%ComfyUI-Easy-Install%reset%' folder already exists!
-	echo %green%Move this file to another folder and run it again.%reset%
-	echo Press any key to Exit...&Pause>nul
+if exist "ComfyUI-Easy-Install" (
+	call :warn "'%bold%ComfyUI-Easy-Install%reset%' folder already exists!" "%green%Move this file to another folder and run it again.%reset%"
+	call :pause_exit
 	goto :eof
 )
 
 :: Check for Existing Helper-CEI ::
 set "HLPR_NAME=Helper-CEI.zip"
 if not exist "%HLPR_NAME%" (
-	echo %warning%WARNING:%reset% '%bold%%HLPR_NAME%%reset%' not exists!
-	echo %green%Unzip the entire package and try again.%reset%
-	echo Press any key to Exit...&Pause>nul
+	call :warn "'%bold%%HLPR_NAME%%reset%' not exists!" "%green%Unzip the entire package and try again.%reset%"
+	call :pause_exit
 	goto :eof
 )
 
 :: Capture the start time ::
-for /f "delims=" %%i in ('powershell -NoProfile -ExecutionPolicy Bypass -command "Get-Date -Format yyyy-MM-dd_HH:mm:ss"') do set start=%%i
+call :timestamp start
 
 :: Show Logo ::
 set BGR=%yellow%
@@ -65,9 +63,8 @@ for /F "tokens=*" %%g in ('git --version') do (set gitversion=%%g)
 echo %gitversion% | findstr /C:"version">nul&&(
 	echo %bold%git%reset% %yellow%is installed%reset%
 	echo.) || (
-    echo %warning%WARNING:%reset% %bold%'git'%reset% is NOT installed
-	echo Please install %bold%'git'%reset% manually from %yellow%https://git-scm.com/%reset% and run this installer again
-	echo Press any key to Exit...&Pause>nul
+	call :warn "%bold%'git'%reset% is NOT installed" "Please install %bold%'git'%reset% manually from %yellow%https://git-scm.com/%reset% and run this installer again"
+	call :pause_exit
 	exit
 )
 
@@ -75,39 +72,30 @@ echo %gitversion% | findstr /C:"version">nul&&(
 md "ComfyUI-Easy-Install"
 if not exist "ComfyUI-Easy-Install" (
 	cls
-	echo %warning%WARNING:%reset% Cannot create folder %yellow%ComfyUI-Easy-Install%reset%
-	echo Make sure you are NOT using system folders like %yellow%Program Files, Windows%reset% or system root %yellow%C:\%reset%
-	echo %green%Move this file to another folder and run it again.%reset%
-	echo Press any key to Exit...&Pause>nul
+	call :warn "Cannot create folder %yellow%ComfyUI-Easy-Install%reset%" "Make sure you are NOT using system folders like %yellow%Program Files, Windows%reset% or system root %yellow%C:\%reset%" "%green%Move this file to another folder and run it again.%reset%"
+	call :pause_exit
 	exit
 )
 cd "ComfyUI-Easy-Install"
 
+:: Absolute path to the embedded interpreter, so helpers work from any folder ::
+set "PY=%CD%\python_embeded\python.exe"
+
 :: Install ComfyUI ::
 call :install_comfyui
 
-echo %green%::::::::::::::: %yellow%Pre-installation of required modules%green% :::::::::::::::%reset%
-echo.
-REM .\python_embeded\python.exe -I -m uv pip install requests==2.31.0 urllib3==2.6.3 charset_normalizer==3.4.4
-.\python_embeded\python.exe -I -m uv pip install chardet==5.2.0 %UVargs%
-.\python_embeded\python.exe -I -m uv pip install scikit-build-core %UVargs%
-.\python_embeded\python.exe -I -m uv pip install onnxruntime-gpu %UVargs%
-.\python_embeded\python.exe -I -m uv pip install onnx %UVargs%
-.\python_embeded\python.exe -I -m uv pip install flet %UVargs%
-.\python_embeded\python.exe -I -m uv pip install pywebview %UVargs%
-.\python_embeded\python.exe -I -m uv pip install -r ".\ComfyUI\manager_requirements.txt" %UVargs%
+call :section "Pre-installation of" "required modules"
+REM call :uv_install requests==2.31.0 urllib3==2.6.3 charset_normalizer==3.4.4
+for %%P in ("chardet==5.2.0" "scikit-build-core" "onnxruntime-gpu" "onnx" "flet" "pywebview") do call :uv_install %%~P
+call :uv_install -r ".\ComfyUI\manager_requirements.txt"
 
-if "%CURRENT_CUDA%"=="12.8" (
-	.\python_embeded\python.exe -I -m uv pip install https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.33-cu128-Basic-win-20260315/llama_cpp_python-0.3.33+cu128.basic-cp312-cp312-win_amd64.whl %UVargs%
-) else (
-	.\python_embeded\python.exe -I -m uv pip install https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.33-cu130-Basic-win-20260315/llama_cpp_python-0.3.33+cu130.basic-cp312-cp312-win_amd64.whl %UVargs%
-)
+call :uv_install https://github.com/JamePeng/llama-cpp-python/releases/download/v0.3.33-%CUDA_TAG%-Basic-win-20260315/llama_cpp_python-0.3.33+%CUDA_TAG%.basic-cp312-cp312-win_amd64.whl
 
 :: Install working version of stringzilla (damn it) ::
-.\python_embeded\python.exe -I -m uv pip install stringzilla==3.12.6 %UVargs%
+call :uv_install stringzilla==3.12.6
 :: Install working version of transformers (damn it again)::
-.\python_embeded\python.exe -I -m uv pip install transformers==4.57.6 %UVargs%
-.\python_embeded\python.exe -I -m uv pip install descript-audio-codec %UVargs%
+call :uv_install transformers==4.57.6
+call :uv_install descript-audio-codec
 echo.
 
 :: Install Pixaroma's Related Nodes ::
@@ -136,8 +124,7 @@ call :get_node https://github.com/Saganaki22/ComfyUI-FishAudioS2			ComfyUI-fish-
 
 call :get_node https://gitlab.com/pixaroma/ComfyUI-Pixaroma.git				ComfyUI-Pixaroma
 
-echo %green%::::::::::::::: %yellow%Installation/Updating SoX%green% :::::::::::::::%reset%
-echo.
+call :section "Installation/Updating" "SoX"
 winget.exe install --id ChrisBagwell.SoX -e --accept-source-agreements --accept-package-agreements --silent
 cd .\
 echo.
@@ -151,17 +138,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Microsoft.PowerShell
 cd ComfyUI-Easy-Install
 
 :: Install Triton ::
-if "%CURRENT_CUDA%"=="12.8" (
-	.\python_embeded\python.exe -I -m pip install --upgrade --force-reinstall "triton-windows<3.5" %PIPargs%
-) else (
-	.\python_embeded\python.exe -I -m pip install --upgrade --force-reinstall "triton-windows<3.6" %PIPargs%
-)
+call :pip_install --upgrade --force-reinstall "%TRITON_SPEC%"
 
-
-.\python_embeded\python.exe -I -m pip install --upgrade --force-reinstall "triton-windows<3.6" %PIPargs%
 :: Postinstall
-.\python_embeded\python.exe -I -m uv pip uninstall pydantic pydantic-core
-.\python_embeded\python.exe -I -m uv pip install pydantic %UVargs%
+"%PY%" -I -m uv pip uninstall pydantic pydantic-core
+call :uv_install pydantic
 echo.
 
 if exist ".\Add-Ons\Tools\AutoRun.bat" (
@@ -180,7 +161,7 @@ REM pushd %CD%&&echo.&&call Add-Ons\SageAttention.bat NoPause&&popd
 REM pushd %CD%&&echo.&&call Add-Ons\Insightface.bat NoPause&&popd
 
 :: Capture the end time ::
-for /f "delims=" %%i in ('powershell -NoProfile -ExecutionPolicy Bypass -command "Get-Date -Format yyyy-MM-dd_HH:mm:ss"') do set end=%%i
+call :timestamp end
 for /f "delims=" %%i in ('powershell -NoProfile -ExecutionPolicy Bypass -command "$s=[datetime]::ParseExact('%start%','yyyy-MM-dd_HH:mm:ss',$null); $e=[datetime]::ParseExact('%end%','yyyy-MM-dd_HH:mm:ss',$null); if($e -lt $s){$e=$e.AddDays(1)}; ($e-$s).TotalSeconds"') do set diff=%%i
 
 :: Final Messages ::
@@ -205,10 +186,81 @@ set   white=[97m
 set   reset=[0m
 GOTO :EOF
 
+::::::::::::::::::::::::::::: Shared helpers :::::::::::::::::::::::::::::
+
+:section
+:: %~1 = action, %~2 = subject. Prints a banner followed by a blank line
+echo %green%::::::::::::::: %~1%yellow% %~2 %green%:::::::::::::::%reset%
+echo.
+goto :eof
+
+:warn
+:: %~1 = warning text, %~2/%~3 = optional extra lines (already colored)
+echo %warning%WARNING:%reset% %~1
+if not "%~2"=="" echo %~2
+if not "%~3"=="" echo %~3
+goto :eof
+
+:pause_exit
+:: Wait for a key press before the caller terminates the script
+echo Press any key to Exit...&Pause>nul
+goto :eof
+
+:uv_install
+:: Install the given requirement(s) into the embedded python with uv
+"%PY%" -I -m uv pip install %* %UVargs%
+goto :eof
+
+:pip_install
+:: Install the given requirement(s) into the embedded python with pip
+"%PY%" -I -m pip install %* %PIPargs%
+goto :eof
+
+:timestamp
+:: %~1 = name of the variable receiving the current timestamp
+for /f "delims=" %%i in ('powershell -NoProfile -ExecutionPolicy Bypass -command "Get-Date -Format yyyy-MM-dd_HH:mm:ss"') do set "%~1=%%i"
+goto :eof
+
+:download
+:: %~1 = url, %~2 = destination file. Falls back to curl without revocation
+:: checks and then to BITS; aborts the installer when all of them fail
+curl.exe -L --progress-bar --ssl-no-revoke --retry 5 --retry-delay 2 -o "%~2" "%~1"
+if errorlevel 1 curl.exe -L --progress-bar --ssl-no-revoke -k --retry 5 --retry-delay 2 -o "%~2" "%~1"
+if errorlevel 1 powershell -NoProfile -ExecutionPolicy Bypass -Command "Try{Start-BitsTransfer -Source '%~1' -Destination '%~2' -ErrorAction Stop}catch{exit 1}"
+if not exist "%~2" (
+	echo.
+	echo %red%Failed to download %~2%reset%
+	call :pause_exit
+	exit
+)
+goto :eof
+
+:file_size
+:: %~1 = file. Sets FILE_SIZE to its size in bytes, or 0 when it is missing
+set "FILE_SIZE=0"
+if not exist "%~1" goto :eof
+for %%F in ("%~1") do set "FILE_SIZE=%%~zF"
+goto :eof
+
+:cuda_targets
+:: %~1 = CUDA version. Selects the matching package versions
+set "CURRENT_CUDA=%~1"
+if "%~1"=="12.8" (
+	set "CUDA_TAG=cu128"
+	set "TORCH_SPEC=torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0"
+	set "TRITON_SPEC=triton-windows<3.5"
+) else (
+	set "CUDA_TAG=cu130"
+	set "TORCH_SPEC=torch==2.9.1 torchvision==0.24.1 torchaudio==2.9.1"
+	set "TRITON_SPEC=triton-windows<3.6"
+)
+goto :eof
+
+::::::::::::::::::::::::::::::::: Steps :::::::::::::::::::::::::::::::::
+
 :install_git
 :: https://git-scm.com/
-echo %green%::::::::::::::: Installing/Updating%yellow% Git %green%:::::::::::::::%reset%
-echo.
+call :section "Installing/Updating" "Git"
 
 :: Winget Install: ms-windows-store://pdp/?productid=9NBLGGH4NNS1 ::
 winget.exe install --id Git.Git -e --source winget
@@ -218,36 +270,19 @@ goto :eof
 
 :install_comfyui
 :: https://github.com/comfyanonymous/ComfyUI
-echo %green%::::::::::::::: Installing%yellow% ComfyUI %green%:::::::::::::::%reset%
-echo.
+call :section "Installing" "ComfyUI"
 
 git.exe clone https://github.com/Comfy-Org/ComfyUI ComfyUI
 
 md python_embeded&&cd python_embeded
 
-curl.exe -L --progress-bar --ssl-no-revoke --retry 5 --retry-delay 2 -o "python-3.12.10-embed-amd64.zip" "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
-if errorlevel 1 curl.exe -L --progress-bar --ssl-no-revoke -k --retry 5 --retry-delay 2 -o "python-3.12.10-embed-amd64.zip" "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
-if errorlevel 1 powershell -NoProfile -ExecutionPolicy Bypass -Command "Try{Start-BitsTransfer -Source 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' -Destination 'python-3.12.10-embed-amd64.zip' -ErrorAction Stop}catch{exit 1}"
-if not exist "python-3.12.10-embed-amd64.zip" (
-echo.
-echo %red%Failed to download python-3.12.10-embed-amd64.zip%reset%
-echo Press any key to Exit...&Pause>nul
-exit
-)
+call :download "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip" "python-3.12.10-embed-amd64.zip"
 
 tar.exe -xmf python-3.12.10-embed-amd64.zip
 if errorlevel 1 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath 'python-3.12.10-embed-amd64.zip' -DestinationPath '.' -Force"
 erase python-3.12.10-embed-amd64.zip
 
-curl.exe -L --progress-bar --ssl-no-revoke --retry 5 --retry-delay 2 -o "get-pip.py" "https://bootstrap.pypa.io/get-pip.py"
-if errorlevel 1 curl.exe -L --progress-bar --ssl-no-revoke -k --retry 5 --retry-delay 2 -o "get-pip.py" "https://bootstrap.pypa.io/get-pip.py"
-if errorlevel 1 powershell -NoProfile -ExecutionPolicy Bypass -Command "Try{Start-BitsTransfer -Source 'https://bootstrap.pypa.io/get-pip.py' -Destination 'get-pip.py' -ErrorAction Stop}catch{exit 1}"
-if not exist "get-pip.py" (
-echo.
-echo %red%Failed to download get-pip.py%reset%
-echo Press any key to Exit...&Pause>nul
-exit
-)
+call :download "https://bootstrap.pypa.io/get-pip.py" "get-pip.py"
 
 echo ../ComfyUI> python312._pth
 echo python312.zip>> python312._pth
@@ -263,24 +298,20 @@ echo     pypi.org>> pip.ini
 echo     files.pythonhosted.org>> pip.ini
 echo     pypi.python.org>> pip.ini
 
-.\python.exe -I get-pip.py %PIPargs% --trusted-host pypi.org --trusted-host files.pythonhosted.org --trusted-host pypi.python.org
-REM .\python.exe -I -m pip config set global.trusted-host "pypi.org files.pythonhosted.org pypi.python.org"
+"%PY%" -I get-pip.py %PIPargs% --trusted-host pypi.org --trusted-host files.pythonhosted.org --trusted-host pypi.python.org
+REM "%PY%" -I -m pip config set global.trusted-host "pypi.org files.pythonhosted.org pypi.python.org"
 
-.\python.exe -I -m pip install uv==0.9.7 %PIPargs%
+call :pip_install uv==0.9.7
 
-if "%CURRENT_CUDA%"=="12.8" (
-	.\python.exe -I -m pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128 %PIPargs%
-) else (
-	.\python.exe -I -m pip install torch==2.9.1 torchvision==0.24.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cu130 %PIPargs%
-)
+call :pip_install %TORCH_SPEC% --index-url https://download.pytorch.org/whl/%CUDA_TAG%
 
-.\python.exe -I -m uv pip install pygit2 %UVargs%
+call :uv_install pygit2
 cd ..\ComfyUI
 
 :: Install working version of av!!! ::
-..\python_embeded\python.exe -I -m uv pip install av==16.0.1 %UVargs%
+call :uv_install av==16.0.1
 
-..\python_embeded\python.exe -I -m uv pip install -r requirements.txt %UVargs%
+call :uv_install -r requirements.txt
 cd ..\
 echo.
 goto :eof
@@ -288,32 +319,21 @@ goto :eof
 :get_node
 set "git_url=%~1"
 set "git_folder=%~2"
-echo %green%::::::::::::::: Installing%yellow% %git_folder% %green%:::::::::::::::%reset%
-echo.
+call :section "Installing" "%git_folder%"
 git.exe clone %git_url% ComfyUI/custom_nodes/%git_folder%
 
-setlocal enabledelayedexpansion
-if exist ".\ComfyUI\custom_nodes\%git_folder%\requirements.txt" (
-    for %%F in (".\ComfyUI\custom_nodes\%git_folder%\requirements.txt") do set filesize=%%~zF
-    if not !filesize! equ 0 (
-        .\python_embeded\python.exe -I -m uv pip install -r ".\ComfyUI\custom_nodes\%git_folder%\requirements.txt" %UVargs%
-    )
-)
+call :file_size ".\ComfyUI\custom_nodes\%git_folder%\requirements.txt"
+if not "%FILE_SIZE%"=="0" call :uv_install -r ".\ComfyUI\custom_nodes\%git_folder%\requirements.txt"
 
-if exist ".\ComfyUI\custom_nodes\%git_folder%\install.py" (
-    for %%F in (".\ComfyUI\custom_nodes\%git_folder%\install.py") do set filesize=%%~zF
-    if not !filesize! equ 0 (
-	.\python_embeded\python.exe -I ".\ComfyUI\custom_nodes\%git_folder%\install.py"
-	)
-)
-endlocal
+call :file_size ".\ComfyUI\custom_nodes\%git_folder%\install.py"
+if not "%FILE_SIZE%"=="0" "%PY%" -I ".\ComfyUI\custom_nodes\%git_folder%\install.py"
 
 echo.
 goto :eof
 
 :NVIDIA_DRIVER_CHECK
 set "NV_MIN=580"
-set "CURRENT_CUDA=13.0"
+call :cuda_targets 13.0
 
 where.exe nvidia-smi.exe >nul 2>&1
 if %errorLevel% neq 0 (
@@ -336,7 +356,7 @@ if %NV_MAJOR% LSS %NV_MIN% (
     echo %warning%   Recommendation: Update NVIDIA drivers%reset%
 	echo.
 	echo %green%   The installation will continue with CUDA 12.8.%reset%
-	set "CURRENT_CUDA=12.8"
+	call :cuda_targets 12.8
 )
 
 GOTO :EOF
